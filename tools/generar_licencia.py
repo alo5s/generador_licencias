@@ -8,14 +8,32 @@ import argparse
 import hmac
 import hashlib
 import base64
+import json
+import os
 
-SECRET = b"SanCristobalLic2026"
+PROYECTOS_FILE = os.path.join(os.path.dirname(__file__), "proyectos.json")
 
-SECRETS = {
-    "San Cristobal": SECRET,
+_DEFAULT_SECRETS = {
+    "San Cristobal": b"SanCristobalLic2026",
+    "TekerBot": b"TekerBot2026",
 }
 
-def generar(expire_date: str, machine_id: str, secret: bytes = SECRET) -> str:
+def _load_secrets():
+    if os.path.exists(PROYECTOS_FILE):
+        with open(PROYECTOS_FILE) as f:
+            raw = json.load(f)
+            if raw:
+                return {k: v.encode() for k, v in raw.items()}
+    return _DEFAULT_SECRETS.copy()
+
+def save_secrets(secrets):
+    raw = {k: v.decode() for k, v in secrets.items()}
+    with open(PROYECTOS_FILE, "w") as f:
+        json.dump(raw, f, indent=2, ensure_ascii=False)
+
+SECRETS = _load_secrets()
+
+def generar(expire_date: str, machine_id: str, secret: bytes = b"SanCristobalLic2026") -> str:
     msg = f"{expire_date}:{machine_id}"
     sig = hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()[:16]
     return base64.b64encode(f"{msg}:{sig}".encode()).decode()

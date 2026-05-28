@@ -8,14 +8,14 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QDialog, QFormLayout, QLineEdit, QDateEdit,
     QDialogButtonBox, QMessageBox, QStatusBar, QComboBox, QFrame,
-    QScrollArea, QFileDialog, QGraphicsDropShadowEffect,
+    QScrollArea, QFileDialog, QInputDialog, QGraphicsDropShadowEffect,
     QSizePolicy,
 )
 from PySide6.QtCore import Qt, QDate, QTimer
 from PySide6.QtGui import QFont, QColor
 from fpdf import FPDF
 
-from tools.generar_licencia import generar, SECRETS
+from tools.generar_licencia import generar, SECRETS, save_secrets
 
 DATA_FILE = "licencias.json"
 
@@ -232,14 +232,50 @@ class NewLicenseDialog(QDialog):
 
         layout.addWidget(form)
 
+        # --- Rename link + buttons row ---
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(24, 0, 24, 16)
+        bottom.setSpacing(12)
+
+        rename_lbl = QLabel('<a href="#" style="color: #3498db; text-decoration: none;">✏️ Renombrar proyecto</a>')
+        rename_lbl.setTextFormat(Qt.RichText)
+        rename_lbl.setTextInteractionFlags(Qt.LinksAccessibleByMouse)
+        rename_lbl.setCursor(Qt.PointingHandCursor)
+        rename_lbl.linkActivated.connect(self._renombrar_proyecto)
+        bottom.addWidget(rename_lbl)
+
+        bottom.addStretch()
+
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.validate_and_accept)
         buttons.rejected.connect(self.reject)
-        btn_wrap = QHBoxLayout()
-        btn_wrap.setContentsMargins(24, 0, 24, 16)
-        btn_wrap.addStretch()
-        btn_wrap.addWidget(buttons)
-        layout.addLayout(btn_wrap)
+        bottom.addWidget(buttons)
+
+        layout.addLayout(bottom)
+
+    def _renombrar_proyecto(self):
+        old = self.proyecto_combo.currentText()
+        new, ok = QInputDialog.getText(self, "Renombrar Proyecto",
+                                       "Nuevo nombre:", text=old)
+        if not ok or not new.strip():
+            return
+        new = new.strip()
+        if new == old:
+            return
+        if new in SECRETS:
+            QMessageBox.warning(self, "Error", "Ya existe un proyecto con ese nombre.")
+            return
+        SECRETS[new] = SECRETS.pop(old)
+        save_secrets(SECRETS)
+        self.proyecto_combo.setItemText(self.proyecto_combo.currentIndex(), new)
+        mw = self.parent()
+        for lic in mw.licencias:
+            if lic["proyecto"] == old:
+                lic["proyecto"] = new
+        mw.save_data()
+        mw.refresh_cards()
+        QMessageBox.information(self, "Renombrado",
+                                f"Proyecto renombrado a «{new}».")
 
     def validate_and_accept(self):
         if not self.cliente_edit.text().strip():
@@ -631,12 +667,6 @@ class LicenseCard(QFrame):
         pdf = FPDF(orientation="P", unit="mm", format="A4")
         pdf.add_page()
 
-        CASCADE = "/usr/share/fonts/TTF/CaskaydiaCoveNerdFontPropo"
-        JETBRAINS = "/usr/share/fonts/TTF/JetBrainsMonoNerdFontPropo"
-        pdf.add_font("Caskaydia", "", f"{CASCADE}-Regular.ttf")
-        pdf.add_font("Caskaydia", "B", f"{CASCADE}-Bold.ttf")
-        pdf.add_font("JetBrains", "", f"{JETBRAINS}-Regular.ttf")
-
         page_w = pdf.w - 20  # 190mm
         m = 10
         y = m
@@ -649,7 +679,7 @@ class LicenseCard(QFrame):
         pdf.set_fill_color(44, 62, 80)
         pdf.rect(m, m, page_w, 18, style="F")
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Caskaydia", "B", 15)
+        pdf.set_font("Helvetica", "B", 15)
         pdf.set_xy(m, m + 3)
         pdf.cell(page_w, 12, "LICENCIA DE SOFTWARE", align="C")
 
@@ -657,7 +687,7 @@ class LicenseCard(QFrame):
 
         # --- Data section ---
         pdf.set_text_color(44, 62, 80)
-        pdf.set_font("Caskaydia", "B", 10)
+        pdf.set_font("Helvetica", "B", 10)
         pdf.set_xy(m + 3, y)
         pdf.cell(page_w - 6, 8, "DATOS DE LA LICENCIA")
         y += 12
@@ -673,14 +703,14 @@ class LicenseCard(QFrame):
                 pdf.set_fill_color(245, 246, 250)
                 pdf.rect(m + 3, y, page_w - 6, 8, style="F")
             pdf.set_text_color(127, 140, 141)
-            pdf.set_font("Caskaydia", "", 9)
+            pdf.set_font("Helvetica", "", 9)
             pdf.set_xy(m + 5, y + 0.5)
             pdf.cell(50, 7, label.upper())
             if expired:
                 pdf.set_text_color(231, 76, 60)
             else:
                 pdf.set_text_color(44, 62, 80)
-            pdf.set_font("Caskaydia", "B", 10)
+            pdf.set_font("Helvetica", "B", 10)
             pdf.set_xy(m + 58, y + 0.5)
             pdf.cell(page_w - 66, 7, value)
             y += 8
@@ -698,11 +728,11 @@ class LicenseCard(QFrame):
         pdf.rect(m + 3, y, page_w - 6, 20, style="DF")
 
         pdf.set_text_color(44, 62, 80)
-        pdf.set_font("Caskaydia", "B", 10)
+        pdf.set_font("Helvetica", "B", 10)
         pdf.set_xy(m + 6, y + 1)
         pdf.cell(page_w - 12, 7, "CLAVE DE LICENCIA")
 
-        pdf.set_font("JetBrains", "", 12)
+        pdf.set_font("Courier", "", 12)
         pdf.set_text_color(231, 76, 60)
         pdf.set_xy(m + 6, y + 9)
         pdf.cell(page_w - 12, 8, licencia_formatted)
@@ -716,13 +746,13 @@ class LicenseCard(QFrame):
 
         # --- Terms section ---
         pdf.set_text_color(44, 62, 80)
-        pdf.set_font("Caskaydia", "B", 10)
+        pdf.set_font("Helvetica", "B", 10)
         pdf.set_xy(m + 3, y)
         pdf.cell(page_w - 6, 8, "TÉRMINOS Y CONDICIONES")
         y += 11
 
         pdf.set_text_color(127, 140, 141)
-        pdf.set_font("Caskaydia", "", 9)
+        pdf.set_font("Helvetica", "", 9)
         terms = [
             "Esta licencia es de uso personal e intransferible.",
             "No debe compartir esta clave con terceros.",
@@ -743,7 +773,7 @@ class LicenseCard(QFrame):
             pdf.line(m + 3, y, m + page_w - 3, y)
             y += 4
             pdf.set_text_color(189, 195, 199)
-            pdf.set_font("Caskaydia", "", 7)
+            pdf.set_font("Helvetica", "", 7)
             pdf.set_xy(m + 3, y)
             pdf.cell(page_w - 6, 8,
                      f"Documento generado el {datetime.now().strftime('%Y-%m-%d')} "
